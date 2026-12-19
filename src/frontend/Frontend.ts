@@ -1,8 +1,6 @@
 import Utils from './Utils'
 import { Config } from '../types/Config'
-import { Departure } from '../types/Departure'
-
-type FormattedDeparture = Departure & { formattedDepartureTime: string }
+import { Departure, FormattedDeparture, RnvError } from '../types/Departure'
 
 // Global or injected variable declarations
 interface Logger {
@@ -15,7 +13,27 @@ interface Logger {
 
 declare const Log: Logger
 
-Module.register<Config>('MMM-RNV', {
+interface RnvModule {
+  hasLoaded: boolean
+  departures: FormattedDeparture[] | null
+  errors: RnvError | null
+  updateInterval: ReturnType<typeof setInterval> | null
+  dateFormatter: Intl.DateTimeFormat
+  startPolling(): void
+  getData(): void
+}
+
+Module.register<Config, RnvModule>('MMM-RNV', {
+  hasLoaded: false,
+  departures: null,
+  errors: null,
+  updateInterval: null,
+  dateFormatter: new Intl.DateTimeFormat(config.language, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: config.timeFormat === 12
+  }),
+
   // Default module config.
   defaults: {
     animationSpeedMs: 2 * 1000, // 2 seconds
@@ -116,11 +134,13 @@ Module.register<Config>('MMM-RNV', {
   },
 
   // Override socket notification handler.
-  socketNotificationReceived(notification: string, payload: unknown) {
+  socketNotificationReceived(notification: string, payload: Departure[] | RnvError) {
     if (notification === `RNV_DATA_RESPONSE_${this.config.stationId}`) {
       Log.debug('Departures', payload)
-      const departures = payload as Departure[]
-      this.departures = departures.map((departure): FormattedDeparture => ({
+      if (!Array.isArray(payload)) {
+        return
+      }
+      this.departures = payload.map((departure): FormattedDeparture => ({
         ...departure,
         formattedDepartureTime: this.dateFormatter.format(new Date(departure.departure))
       }))
@@ -131,7 +151,9 @@ Module.register<Config>('MMM-RNV', {
       this.updateDom(this.hasLoaded ? 0 : this.config.animationSpeedMs)
     } else if (notification === 'RNV_ERROR_RESPONSE') {
       Log.warn(payload)
-      this.errors = payload
+      if (!Array.isArray(payload)) {
+        this.errors = payload
+      }
       this.updateDom(0)
     }
   }

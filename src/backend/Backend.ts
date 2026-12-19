@@ -1,8 +1,7 @@
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-declare const module: any
+declare const module: { exports: unknown }
 import NodeHelper from 'node_helper'
 import * as Log from 'logger'
-import { Color, Departure } from '../types/Departure'
+import { Color, Departure, RnvError } from '../types/Departure'
 import { Config } from '../types/Config'
 import { ApiDeparture, mapApiDepartures } from './DepartureMapper'
 import { GET_DEPARTURES_QUERY } from './GetDeparturesQuery'
@@ -48,7 +47,33 @@ interface RetryAwareError extends Error {
   retryAfterMs?: number
 }
 
-module.exports = NodeHelper.create({
+/**
+ * Reads an HTTP status from an API error without assuming every thrown value is an Error.
+ * @param error - Value caught while calling the RNV API
+ * @returns HTTP status when present
+ */
+function getErrorStatus(error: unknown): number | undefined {
+  return error instanceof Error && 'status' in error && typeof error.status === 'number' ? error.status : undefined
+}
+
+interface RnvNodeHelper {
+  accessToken: string | null
+  schedule: unknown[]
+  colorCodesMap: Map<string, Departure['color']>
+  failedRequests: number
+  getColorCodes: () => Promise<void>
+  getData: (config: Config) => Promise<void>
+  withRetry: <T>(operation: () => Promise<T>, label: string) => Promise<T>
+  createAccessToken: (config: Config) => Promise<string>
+  fetchGraphql: (
+    uri: string,
+    query: string,
+    token: string,
+    variables?: Record<string, unknown>
+  ) => Promise<{ data: { station: { journeys: { elements: ApiDeparture[] } } } }>
+}
+
+module.exports = NodeHelper.create<RnvNodeHelper>({
   start() {
     this.accessToken = null
     this.schedule = []
@@ -87,10 +112,11 @@ module.exports = NodeHelper.create({
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err)
           ;(Log.error ?? Log.warn)(`Error generating the client: ${message}`)
-          this.sendSocketNotification('RNV_ERROR_RESPONSE', {
+          const error: RnvError = {
             type: 'ERROR',
             message: 'Error with API authentication.'
-          })
+          }
+          this.sendSocketNotification('RNV_ERROR_RESPONSE', error)
 
           return
         }
@@ -116,11 +142,11 @@ module.exports = NodeHelper.create({
             excludePlatforms: config.excludePlatforms,
             highlightLines: config.highlightLines,
             maxResults: config.maxResults,
-            colorCodesMap: this.colorCodesMap as Map<string, Departure['color']>,
+            colorCodesMap: this.colorCodesMap,
             warn: (message) => Log.warn(message)
           })
         } catch (err) {
-          const status = err instanceof Error ? (err as Error & { status?: number }).status : undefined
+          const status = getErrorStatus(err)
           // Drop an expired/rejected token so the next attempt requests a fresh one.
           if (status === 401 || status === 403) {
             this.accessToken = null
@@ -140,10 +166,11 @@ module.exports = NodeHelper.create({
       this.failedRequests += 1
 
       if (this.failedRequests > MAX_CONSECUTIVE_FAILURES) {
-        this.sendSocketNotification('RNV_ERROR_RESPONSE', {
+        const error: RnvError = {
           type: 'ERROR',
           message: 'Error fetching data.'
-        })
+        }
+        this.sendSocketNotification('RNV_ERROR_RESPONSE', error)
         this.failedRequests = 0
       }
     }
@@ -155,12 +182,15 @@ module.exports = NodeHelper.create({
       try {
         return await operation()
       } catch (err) {
-        const status = err instanceof Error ? (err as RetryAwareError).status : undefined
+        const status = getErrorStatus(err)
         if (!isRetryableStatus(status) || attempt >= MAX_ATTEMPTS) {
           throw err
         }
 
-        const retryAfterMs = err instanceof Error ? (err as RetryAwareError).retryAfterMs : undefined
+        const retryAfterMs =
+          err instanceof Error && 'retryAfterMs' in err && typeof err.retryAfterMs === 'number'
+            ? err.retryAfterMs
+            : undefined
         const delayMs =
           status === 429 && retryAfterMs !== undefined ? retryAfterMs : RETRY_BASE_DELAY_MS * 2 ** (attempt - 1)
         const message = err instanceof Error ? err.message : String(err)

@@ -21,3 +21,12 @@ export interface Color {
     hex: string
   }
 }
+
+export interface RnvError {
+  type: 'ERROR'
+  message: string
+}
+
+export interface FormattedDeparture extends Departure {
+  formattedDepartureTime: string
+}
