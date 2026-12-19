@@ -45,7 +45,6 @@ export default [
       })
     ],
     output: {
-      banner: bannerText,
       file: `./${pkg.main}`,
       format: 'iife',
       globals: {
@@ -68,7 +67,6 @@ export default [
       })
     ],
     output: {
-      banner: bannerText,
       file: './node_helper.js',
       format: 'cjs'
     }
