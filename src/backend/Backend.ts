@@ -5,6 +5,7 @@ import { Color, Departure, RnvError } from '../types/Departure'
 import { Config } from '../types/Config'
 import { ApiDeparture, mapApiDepartures } from './DepartureMapper'
 import { GET_DEPARTURES_QUERY } from './GetDeparturesQuery'
+import { RetryAwareError, getErrorStatus, parseRetryAfterHeader, withRetry } from './Retry'
 
 interface ColorCode {
   id: string
@@ -13,48 +14,7 @@ interface ColorCode {
   contrast: Color['contrast']
 }
 
-const MAX_ATTEMPTS = 3
-const RETRY_BASE_DELAY_MS = 1000
 const MAX_CONSECUTIVE_FAILURES = 5
-const MAX_RETRY_AFTER_DELAY_MS = 5 * 60 * 1000
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-
-const parseRetryAfterHeader = (value: string | null): number | undefined => {
-  if (!value) {
-    return undefined
-  }
-
-  const seconds = Number(value)
-  if (Number.isFinite(seconds) && seconds >= 0) {
-    return Math.min(Math.round(seconds * 1000), MAX_RETRY_AFTER_DELAY_MS)
-  }
-
-  const retryDateMs = Date.parse(value)
-  if (Number.isNaN(retryDateMs)) {
-    return undefined
-  }
-
-  return Math.min(Math.max(retryDateMs - Date.now(), 0), MAX_RETRY_AFTER_DELAY_MS)
-}
-
-// Network errors (no status) and transient server/auth/rate-limit responses are worth retrying.
-const isRetryableStatus = (status?: number): boolean =>
-  status === undefined || status === 401 || status === 403 || status === 429 || (status >= 500 && status <= 599)
-
-interface RetryAwareError extends Error {
-  status?: number
-  retryAfterMs?: number
-}
-
-/**
- * Reads an HTTP status from an API error without assuming every thrown value is an Error.
- * @param error - Value caught while calling the RNV API
- * @returns HTTP status when present
- */
-function getErrorStatus(error: unknown): number | undefined {
-  return error instanceof Error && 'status' in error && typeof error.status === 'number' ? error.status : undefined
-}
 
 interface RnvNodeHelper {
   accessToken: string | null
@@ -63,7 +23,6 @@ interface RnvNodeHelper {
   failedRequests: number
   getColorCodes: () => Promise<void>
   getData: (config: Config) => Promise<void>
-  withRetry: <T>(operation: () => Promise<T>, label: string) => Promise<T>
   createAccessToken: (config: Config) => Promise<string>
   fetchGraphql: (
     uri: string,
@@ -108,7 +67,11 @@ module.exports = NodeHelper.create<RnvNodeHelper>({
       // Create client (with retry for transient failures)
       if (!this.accessToken) {
         try {
-          this.accessToken = await this.withRetry(() => this.createAccessToken(config), 'Access token request')
+          this.accessToken = await withRetry(
+            () => this.createAccessToken(config),
+            'Access token request',
+            (message) => Log.warn(message)
+          )
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err)
           ;(Log.error ?? Log.warn)(`Error generating the client: ${message}`)
@@ -122,38 +85,42 @@ module.exports = NodeHelper.create<RnvNodeHelper>({
         }
       }
 
-      const departures: Departure[] = await this.withRetry(async () => {
-        // A rejected token is dropped below, so re-acquire it before retrying.
-        if (!this.accessToken) {
-          this.accessToken = await this.createAccessToken(config)
-        }
-
-        const journeyStart = new Date(Date.now() + config.walkingTimeMs)
-        Log.info(`Request departures for station '${config.stationId}'`)
-
-        try {
-          const apiResponse = await this.fetchGraphql(config.clientApiUrl, GET_DEPARTURES_QUERY, this.accessToken, {
-            stationId: config.stationId,
-            startTime: journeyStart.toISOString()
-          })
-
-          return mapApiDepartures(apiResponse.data.station.journeys.elements, {
-            excludeLines: config.excludeLines,
-            excludePlatforms: config.excludePlatforms,
-            highlightLines: config.highlightLines,
-            maxResults: config.maxResults,
-            colorCodesMap: this.colorCodesMap,
-            warn: (message) => Log.warn(message)
-          })
-        } catch (err) {
-          const status = getErrorStatus(err)
-          // Drop an expired/rejected token so the next attempt requests a fresh one.
-          if (status === 401 || status === 403) {
-            this.accessToken = null
+      const departures: Departure[] = await withRetry(
+        async () => {
+          // A rejected token is dropped below, so re-acquire it before retrying.
+          if (!this.accessToken) {
+            this.accessToken = await this.createAccessToken(config)
           }
-          throw err
-        }
-      }, 'Departure request')
+
+          const journeyStart = new Date(Date.now() + config.walkingTimeMs)
+          Log.info(`Request departures for station '${config.stationId}'`)
+
+          try {
+            const apiResponse = await this.fetchGraphql(config.clientApiUrl, GET_DEPARTURES_QUERY, this.accessToken, {
+              stationId: config.stationId,
+              startTime: journeyStart.toISOString()
+            })
+
+            return mapApiDepartures(apiResponse.data.station.journeys.elements, {
+              excludeLines: config.excludeLines,
+              excludePlatforms: config.excludePlatforms,
+              highlightLines: config.highlightLines,
+              maxResults: config.maxResults,
+              colorCodesMap: this.colorCodesMap,
+              warn: (message) => Log.warn(message)
+            })
+          } catch (err) {
+            const status = getErrorStatus(err)
+            // Drop an expired/rejected token so the next attempt requests a fresh one.
+            if (status === 401 || status === 403) {
+              this.accessToken = null
+            }
+            throw err
+          }
+        },
+        'Departure request',
+        (message) => Log.warn(message)
+      )
 
       this.failedRequests = 0
 
@@ -172,30 +139,6 @@ module.exports = NodeHelper.create<RnvNodeHelper>({
         }
         this.sendSocketNotification('RNV_ERROR_RESPONSE', error)
         this.failedRequests = 0
-      }
-    }
-  },
-
-  // Runs an operation with bounded exponential-backoff retries for transient failures.
-  async withRetry<T>(operation: () => Promise<T>, label: string): Promise<T> {
-    for (let attempt = 1; ; attempt++) {
-      try {
-        return await operation()
-      } catch (err) {
-        const status = getErrorStatus(err)
-        if (!isRetryableStatus(status) || attempt >= MAX_ATTEMPTS) {
-          throw err
-        }
-
-        const retryAfterMs =
-          err instanceof Error && 'retryAfterMs' in err && typeof err.retryAfterMs === 'number'
-            ? err.retryAfterMs
-            : undefined
-        const delayMs =
-          status === 429 && retryAfterMs !== undefined ? retryAfterMs : RETRY_BASE_DELAY_MS * 2 ** (attempt - 1)
-        const message = err instanceof Error ? err.message : String(err)
-        Log.warn(`${label} failed (${message}). Retrying in ${delayMs} ms (attempt ${attempt}/${MAX_ATTEMPTS - 1})...`)
-        await sleep(delayMs)
       }
     }
   },

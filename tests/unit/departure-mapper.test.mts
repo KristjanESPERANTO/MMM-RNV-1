@@ -6,7 +6,7 @@ import { mapApiDepartures } from '../../src/backend/DepartureMapper.ts'
 const createApiDeparture = ({
   line = 'line-1',
   planned = '2026-01-01T12:00:00.000Z',
-  realtime = '2026-01-01T12:03:00.000Z',
+  realtime = '2026-01-01T12:03:00.000Z' as string | null,
   platform = 'A',
   destination = 'Main Station',
   type = 'STRASSENBAHN'

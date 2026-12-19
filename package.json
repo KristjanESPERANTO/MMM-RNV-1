@@ -19,7 +19,7 @@
     "release": "commit-and-tag-version --config ./changelog.config.mjs",
     "test": "node --run type-check && node --run lint && node --run test:unit",
     "test:unit": "tsx --test tests/unit/**/*.test.mts",
-    "type-check": "tsc --noEmit"
+    "type-check": "tsc --noEmit && tsc -p tests/tsconfig.json"
   },
   "keywords": [
     "MagicMirror",
@@ -53,6 +53,7 @@
     "@rollup/plugin-terser": "^1.1.0",
     "@rollup/plugin-typescript": "^12.4.0",
     "@types/magicmirror-module": "^2.16.7",
+    "@types/node": "^26.6.12",
     "commit-and-tag-version": "^13.6.1",
     "eslint": "^10.17.0",
     "eslint-plugin-jsdoc": "^65.8.8",
