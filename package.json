@@ -46,15 +46,6 @@
     "pre-commit": "node --run test",
     "pre-push": "node --run build"
   },
-  "commit-and-tag-version": {
-    "scripts": {
-      "postbump": "node --run build && git add MMM-RNV.js node_helper.js"
-    },
-    "skip": {
-      "commit": false
-    },
-    "commitAll": true
-  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@rollup/plugin-commonjs": "^29.1.2",
