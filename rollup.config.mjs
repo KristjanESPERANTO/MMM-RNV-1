@@ -29,21 +29,23 @@ const bannerText = `/*! ********************************************************
 
 `
 
+const plugins = [
+  typescript({ tsconfig: './tsconfig.json', module: 'ESNext', moduleResolution: 'Bundler' }),
+  nodeResolve(),
+  commonjs(),
+  terser({
+    format: {
+      comments: false,
+      preamble: bannerText.trim()
+    }
+  })
+]
+
 export default [
   {
     input: './src/frontend/Frontend.ts',
     external: ['logger'],
-    plugins: [
-      typescript({ tsconfig: './tsconfig.json', module: 'ESNext', moduleResolution: 'Bundler' }),
-      nodeResolve(),
-      commonjs(),
-      terser({
-        format: {
-          comments: false,
-          preamble: bannerText.trim()
-        }
-      })
-    ],
+    plugins,
     output: {
       file: `./${pkg.main}`,
       format: 'iife',
@@ -55,17 +57,7 @@ export default [
   {
     input: './src/backend/Backend.ts',
     external: ['logger', 'node_helper'],
-    plugins: [
-      typescript({ tsconfig: './tsconfig.json', module: 'ESNext', moduleResolution: 'Bundler' }),
-      nodeResolve(),
-      commonjs(),
-      terser({
-        format: {
-          comments: false,
-          preamble: bannerText.trim()
-        }
-      })
-    ],
+    plugins,
     output: {
       file: './node_helper.js',
       format: 'cjs'
