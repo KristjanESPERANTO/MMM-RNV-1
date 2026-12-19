@@ -37,8 +37,8 @@ export function getErrorStatus(error: unknown): number | undefined {
   return error instanceof Error && 'status' in error && typeof error.status === 'number' ? error.status : undefined
 }
 
-const isRetryableStatus = (status?: number): boolean =>
-  status === undefined || status === 401 || status === 403 || status === 429 || (status >= 500 && status <= 599)
+const isRetryableStatus = (status: number | undefined, retryableStatuses: ReadonlySet<number>): boolean =>
+  status === undefined || retryableStatuses.has(status) || (status >= 500 && status <= 599)
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -47,12 +47,14 @@ const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
  * @param operation Operation to attempt
  * @param label Operation label used in warning messages
  * @param warn Warning sink
+ * @param retryableStatuses Additional HTTP statuses to retry
  * @returns Operation result
  */
 export async function withRetry<T>(
   operation: () => Promise<T>,
   label: string,
-  warn: (message: string) => void
+  warn: (message: string) => void,
+  retryableStatuses: ReadonlySet<number> = new Set([429])
 ): Promise<T> {
   const maxAttempts = 3
   const retryBaseDelayMs = 1000
@@ -62,7 +64,7 @@ export async function withRetry<T>(
       return await operation()
     } catch (err) {
       const status = getErrorStatus(err)
-      if (!isRetryableStatus(status) || attempt >= maxAttempts) {
+      if (!isRetryableStatus(status, retryableStatuses) || attempt >= maxAttempts) {
         throw err
       }
 

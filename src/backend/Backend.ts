@@ -119,7 +119,8 @@ module.exports = NodeHelper.create<RnvNodeHelper>({
           }
         },
         'Departure request',
-        (message) => Log.warn(message)
+        (message) => Log.warn(message),
+        new Set([401, 403, 429])
       )
 
       this.failedRequests = 0

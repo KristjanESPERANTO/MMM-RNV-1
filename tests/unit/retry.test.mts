@@ -53,4 +53,24 @@ describe('withRetry', () => {
     assert.equal(attempts, 2)
     assert.equal(warnings.length, 1)
   })
+
+  it('does not retry authentication failures by default', async () => {
+    let attempts = 0
+    const error = new Error('unauthorized') as RetryAwareError
+    error.status = 401
+
+    await assert.rejects(
+      withRetry(
+        async () => {
+          attempts += 1
+          throw error
+        },
+        'Token request',
+        () => undefined
+      ),
+      error
+    )
+
+    assert.equal(attempts, 1)
+  })
 })
