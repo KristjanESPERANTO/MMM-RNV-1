@@ -2,6 +2,30 @@
 
 All notable changes to this project will be documented in this file. See [commit-and-tag-version](https://github.com/absolute-version/commit-and-tag-version) for commit guidelines.
 
+## [1.5.1](https://github.com/jalibu/MMM-RNV/compare/v1.5.0...v1.5.1) (2026-12-19)
+
+### Fixed
+
+* **auth:** skip retries for invalid credentials ([2459558](https://github.com/jalibu/MMM-RNV/commit/2459558ed4fc090eb5f59bfbcdf918dbabc09283))
+
+### Chores
+
+* update devDependencies ([37af026](https://github.com/jalibu/MMM-RNV/commit/37af026333ccdeac1a66838264bd366dc4ebfeb8))
+
+### Code Refactoring
+
+* **backend:** extract retry helpers ([ddca31a](https://github.com/jalibu/MMM-RNV/commit/ddca31a2b3ab9b30623c7b4a2a704bb218ca4729))
+* **types:** type RNV module state ([895af3a](https://github.com/jalibu/MMM-RNV/commit/895af3a476a9cc5b1e427e94629cadcbcd7aec84))
+
+### Build System
+
+* **release:** centralize release config ([406d4b6](https://github.com/jalibu/MMM-RNV/commit/406d4b6a1232936010c0f54a964f6bba9971dee9))
+* **release:** migrate changelog config to ESM ([82949fb](https://github.com/jalibu/MMM-RNV/commit/82949fbbbba04484ce23038e4138856e765927b5))
+* **rollup:** deduplicate shared plugins ([114e423](https://github.com/jalibu/MMM-RNV/commit/114e423d31d1a2d68fa9c103ce5d0dffe8451435))
+* **rollup:** remove redundant banner config ([720f1a9](https://github.com/jalibu/MMM-RNV/commit/720f1a9d0cf6368cc9f62232f31a14a42c681140))
+* **ts:** remove deprecated interop option ([b919b9e](https://github.com/jalibu/MMM-RNV/commit/b919b9ed47053725ea86dfafb4feb465e55b7748))
+* **ts:** target ES2025 ([5cfb53c](https://github.com/jalibu/MMM-RNV/commit/5cfb53c4419a00232ce34e5b1a21e9fca0408ba4))
+
 ## [1.5.0](https://github.com/jalibu/MMM-RNV/compare/v1.4.1...v1.5.0) (2026-11-23)
 
 ### Added
