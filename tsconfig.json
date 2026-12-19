@@ -8,7 +8,6 @@
     "noUnusedLocals": true,
     "noImplicitThis": true,
     "sourceMap": false,
-    "esModuleInterop": true,
     "resolveJsonModule": true,
     "moduleResolution": "nodenext",
     "types": ["magicmirror-module"],
