@@ -1,5 +1,4 @@
-/* global module */
-module.exports = {
+export default {
   commitAll: true,
   types: [
     { type: 'feat', section: 'Added' },

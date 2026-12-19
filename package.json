@@ -16,7 +16,7 @@
     "lint": "eslint && prettier --check .",
     "lint:fix": "eslint --fix && prettier . --write",
     "prepare": "simple-git-hooks",
-    "release": "commit-and-tag-version --config ./changelog.config.js",
+    "release": "commit-and-tag-version --config ./changelog.config.mjs",
     "test": "node --run type-check && node --run lint && node --run test:unit",
     "test:unit": "tsx --test tests/unit/**/*.test.mts",
     "type-check": "tsc --noEmit"
